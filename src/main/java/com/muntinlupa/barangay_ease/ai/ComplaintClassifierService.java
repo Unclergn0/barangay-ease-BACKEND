@@ -197,12 +197,11 @@ public class ComplaintClassifierService {
                 return result;
             }
 
-            // AI may escalate the safety-screen result.
-            // AI must never downgrade the independent safety result.
-            String finalPriority = higherPriority(
-                    safetyPriority,
-                    aiPriority
-            );
+            // The independent keyword safety screen is authoritative for priority.
+            // AI may provide topic/reason/staff guidance, but cannot promote an
+            // ordinary non-flagged complaint (for example, routine videoke noise)
+            // into an emergency solely from model output.
+            String finalPriority = safetyPriority;
 
             String normalizedTopic = normalizeTopic(topic);
 
@@ -415,35 +414,6 @@ public class ComplaintClassifierService {
         }
 
         return "mild";
-    }
-
-    // =====================================================
-    // PRIORITY ESCALATION
-    // =====================================================
-
-    private String higherPriority(
-            String safetyPriority,
-            String aiPriority) {
-
-        int safety = priorityLevel(safetyPriority);
-        int ai = priorityLevel(aiPriority);
-
-        return ai > safety
-                ? aiPriority
-                : safetyPriority;
-    }
-
-    private int priorityLevel(String priority) {
-
-        if ("critical".equals(priority)) {
-            return 3;
-        }
-
-        if ("immediate".equals(priority)) {
-            return 2;
-        }
-
-        return 1;
     }
 
     // =====================================================

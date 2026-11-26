@@ -49,6 +49,18 @@ public class ResidentAccountController {
                 return ResponseEntity.badRequest().body(Map.of("message", "Email is already in use."));
             r.setEmail(email);
         }
+        if (q.contactNumber != null) {
+            String contact = q.contactNumber.trim();
+            if (contact.length() > 20 || (!contact.isEmpty() && !contact.matches("[0-9+()\\- ]{7,20}")))
+                return ResponseEntity.badRequest().body(Map.of("message", "Please enter a valid contact number."));
+            r.setContactNumber(contact);
+        }
+        if (q.houseStreet != null) {
+            String address = q.houseStreet.trim();
+            if (address.length() > 255)
+                return ResponseEntity.badRequest().body(Map.of("message", "Address is too long."));
+            r.setHouseStreet(address);
+        }
         repo.save(r);
         return ResponseEntity.ok(Map.of("message", "Profile updated successfully."));
     }
@@ -84,6 +96,8 @@ public class ResidentAccountController {
         public String firstName;
         public String lastName;
         public String email;
+        public String contactNumber;
+        public String houseStreet;
     }
 
     public static class Password {

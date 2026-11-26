@@ -7,6 +7,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -40,10 +41,7 @@ public class FileStorageService {
             @Value("${SUPABASE_SECRET_KEY:}") String secretKey,
             @Value("${SUPABASE_BUCKET:barangay-ease-files}") String bucket) {
 
-        if (supabaseUrl == null || supabaseUrl.isBlank()) {
-            throw new IllegalStateException(
-                    "SUPABASE_URL environment variable is missing.");
-        }
+        String validatedSupabaseUrl = validateSupabaseUrl(supabaseUrl);
 
         if (secretKey == null || secretKey.isBlank()) {
             throw new IllegalStateException(
@@ -55,13 +53,53 @@ public class FileStorageService {
                     "SUPABASE_BUCKET environment variable is missing.");
         }
 
-        this.supabaseUrl = supabaseUrl.replaceAll("/+$", "");
+        this.supabaseUrl = validatedSupabaseUrl;
         this.secretKey = secretKey.trim();
         this.bucket = bucket.trim();
 
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(20))
                 .build();
+    }
+
+
+    /**
+     * Accept only the Supabase project origin. A REST endpoint such as
+     * /rest/v1 is not a storage base URL and causes malformed storage URIs.
+     * HTTPS is required outside local development.
+     */
+    static String validateSupabaseUrl(String configuredUrl) {
+        if (configuredUrl == null || configuredUrl.isBlank()) {
+            throw new IllegalStateException("SUPABASE_URL environment variable is missing.");
+        }
+
+        String normalized = configuredUrl.trim().replaceAll("/+$", "");
+        final URI parsed;
+        try {
+            parsed = new URI(normalized);
+        } catch (URISyntaxException ex) {
+            throw new IllegalStateException("SUPABASE_URL must be a valid absolute HTTP(S) URL.", ex);
+        }
+
+        String scheme = parsed.getScheme();
+        String host = parsed.getHost();
+        boolean hasExtraPath = parsed.getRawPath() != null && !parsed.getRawPath().isEmpty();
+        if (scheme == null || host == null || host.isBlank()
+                || parsed.getRawUserInfo() != null || parsed.getRawQuery() != null
+                || parsed.getRawFragment() != null || hasExtraPath) {
+            throw new IllegalStateException("SUPABASE_URL must contain only the project URL origin.");
+        }
+
+        boolean https = "https".equalsIgnoreCase(scheme);
+        boolean localHttp = "http".equalsIgnoreCase(scheme)
+                && ("localhost".equalsIgnoreCase(host)
+                || "127.0.0.1".equals(host)
+                || "[::1]".equals(host));
+        if (!https && !localHttp) {
+            throw new IllegalStateException(
+                    "SUPABASE_URL must use HTTPS; HTTP is allowed only for localhost development.");
+        }
+        return normalized;
     }
 
     /**

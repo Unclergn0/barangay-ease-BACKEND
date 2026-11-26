@@ -594,6 +594,7 @@ public class ComplaintController {
         }
 
         String replacementPath = null;
+        boolean databaseReferenceUpdated = false;
         try {
 
             String oldPath = attachment.getFilePath();
@@ -613,9 +614,14 @@ public class ComplaintController {
             attachment.setFileSize(file.getSize());
 
             complaintFiles.save(attachment);
+            databaseReferenceUpdated = true;
 
             if (oldPath != null && !oldPath.equals(newPath)) {
-                storage.delete(oldPath);
+                try {
+                    storage.delete(oldPath);
+                } catch (Exception cleanupException) {
+                    log.warn("Replacement saved for complaint {}; old object cleanup failed.", complaintId, cleanupException);
+                }
             }
 
             return ResponseEntity.ok(
@@ -624,20 +630,20 @@ public class ComplaintController {
                             "Complaint attachment replaced successfully."));
 
         } catch (Exception ex) {
-    if (replacementPath != null) {
-        try {
-            storage.delete(replacementPath);
-        } catch (Exception cleanupEx) {
-            log.warn("Failed to clean up replacement attachment: {}", replacementPath, cleanupEx);
+            if (replacementPath != null && !databaseReferenceUpdated) {
+                try {
+                    storage.delete(replacementPath);
+                } catch (Exception cleanupEx) {
+                    log.warn("Failed to clean up replacement attachment: {}", replacementPath, cleanupEx);
+                }
+            }
+
+            log.error("Unable to replace complaint attachment", ex);
+
+            return ResponseEntity.internalServerError()
+                    .body(Map.of(
+                            "message",
+                            "Unable to replace complaint attachment."));
         }
-    }
-
-    log.error("Unable to replace complaint attachment", ex);
-
-    return ResponseEntity.internalServerError()
-            .body(Map.of(
-                    "message",
-                    "Unable to replace complaint attachment."));
-}
     }
 }

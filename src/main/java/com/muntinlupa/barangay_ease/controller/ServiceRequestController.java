@@ -93,9 +93,12 @@ public class ServiceRequestController {
                 Resident owner = attachment.getServiceRequest().getResident();
                 boolean allowedResident = "RESIDENT".equals(user.role()) && owner != null
                                 && owner.getResidentId().equals(Math.toIntExact(user.id()));
-                boolean allowedAdmin = "ADMIN".equals(user.role()) && owner != null
-                                && user.barangayId() != null && owner.getBarangayId() != null
-                                && user.barangayId().equals(owner.getBarangayId());
+                Integer requestBarangayId = attachment.getServiceRequest().getBarangayId() != null
+                                ? attachment.getServiceRequest().getBarangayId()
+                                : (owner == null ? null : owner.getBarangayId());
+                boolean allowedAdmin = "ADMIN".equals(user.role())
+                                && user.barangayId() != null && requestBarangayId != null
+                                && user.barangayId().equals(requestBarangayId);
                 if (!allowedResident && !allowedAdmin) return ResponseEntity.status(403).body(Map.of("message", "You cannot access this file."));
 
                 try {
@@ -336,6 +339,7 @@ public class ServiceRequestController {
                 }
 
                 String replacementPath = null;
+                boolean databaseReferenceUpdated = false;
                 try {
 
                         ServiceRequest request = requests.findById(transactionId)
@@ -388,13 +392,24 @@ public class ServiceRequestController {
                         attachment.setFileSize(file.getSize());
 
                         files.save(attachment);
-                        storage.delete(oldPath);
+                        databaseReferenceUpdated = true;
+
+                        // The database now points to the replacement. Failure to delete
+                        // the old object must not remove the newly referenced object.
+                        try {
+                                if (oldPath != null && !oldPath.equals(newPath)) {
+                                        storage.delete(oldPath);
+                                }
+                        } catch (java.io.IOException cleanupException) {
+                                org.slf4j.LoggerFactory.getLogger(ServiceRequestController.class)
+                                        .warn("Replacement saved for request {}; old object cleanup failed.", transactionId, cleanupException);
+                        }
 
                         return ResponseEntity.ok(
                                         Map.of("message", "File replaced successfully."));
 
                 } catch (Exception e) {
-                        if (replacementPath != null) {
+                        if (replacementPath != null && !databaseReferenceUpdated) {
                                 try {
                                         storage.delete(replacementPath);
                                 } catch (java.io.IOException cleanupEx) {
@@ -402,7 +417,9 @@ public class ServiceRequestController {
                                 }
                         }
 
-                        return ResponseEntity.badRequest()
+                        org.slf4j.LoggerFactory.getLogger(ServiceRequestController.class)
+                                .error("Unable to replace service request attachment for request {}.", transactionId, e);
+                        return ResponseEntity.internalServerError()
                                         .body(Map.of("message", "Unable to replace file."));
                 }
         }
@@ -474,7 +491,7 @@ public class ServiceRequestController {
                 if (admin.barangayId() == null) {
                         return ResponseEntity.status(403).body(Map.of("message", "Admin barangay assignment is missing."));
                 }
-                return ResponseEntity.ok(requests.findByResident_BarangayId(admin.barangayId()));
+                return ResponseEntity.ok(requests.findVisibleToBarangay(admin.barangayId()));
         }
 
         // UPDATE SERVICE REQUEST STATUS
@@ -504,10 +521,12 @@ public class ServiceRequestController {
                         return ResponseEntity.notFound().build();
                 }
 
-                if (request.getResident() == null
-                                || admin.barangayId() == null
-                                || request.getResident().getBarangayId() == null
-                                || !admin.barangayId().equals(request.getResident().getBarangayId())) {
+                Integer requestBarangayId = request.getBarangayId() != null
+                                ? request.getBarangayId()
+                                : (request.getResident() == null ? null : request.getResident().getBarangayId());
+                if (admin.barangayId() == null
+                                || requestBarangayId == null
+                                || !admin.barangayId().equals(requestBarangayId)) {
 
                         return ResponseEntity.status(403)
                                         .body(Map.of(
