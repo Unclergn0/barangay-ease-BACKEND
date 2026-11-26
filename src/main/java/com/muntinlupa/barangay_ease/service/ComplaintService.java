@@ -1,4 +1,3 @@
-
 package com.muntinlupa.barangay_ease.service;
 
 import com.muntinlupa.barangay_ease.ai.EmergencyKeywordScreen;
@@ -624,10 +623,29 @@ public class ComplaintService {
                 ? ""
                 : action.trim().toUpperCase(Locale.ROOT);
 
-        if (!"PENDING".equalsIgnoreCase(
-                complaint.getAiReviewStatus())) {
+        String reviewState = complaint.getAiReviewStatus() == null
+                ? "NOT_REQUIRED"
+                : complaint.getAiReviewStatus().trim().toUpperCase(Locale.ROOT);
+
+        String currentStatus = complaint.getStatus() == null
+                ? "pending"
+                : complaint.getStatus().trim().toLowerCase(Locale.ROOT);
+
+        if (!("PENDING".equals(reviewState) || "UPDATED".equals(reviewState))
+                || "resolved".equals(currentStatus)
+                || "dismissed".equals(currentStatus)
+                || "closed".equals(currentStatus)) {
             throw new IllegalArgumentException(
-                    "Only pending AI complaints can receive a review decision.");
+                    "This AI complaint has already received a final decision.");
+        }
+
+        // Investigate is an active state. Do not let an AI reclassification
+        // action move an already-investigated complaint backwards to Under Review.
+        if ("UPDATE".equals(act)
+                && ("investigating".equals(currentStatus)
+                    || "in progress".equals(currentStatus))) {
+            throw new IllegalArgumentException(
+                    "An investigated complaint can only be resolved or dismissed.");
         }
 
         if ("REJECT".equals(act) || "CANCEL".equals(act)) {
@@ -635,7 +653,7 @@ public class ComplaintService {
             // Rejection is a final review decision, not deletion.
             complaint.setAiReviewStatus("REJECTED");
             complaint.setAiReviewNote(note);
-            complaint.setStatus("Rejected");
+            complaint.setStatus("Dismissed");
 
         } else if ("ACCEPT".equals(act)) {
 
@@ -643,7 +661,7 @@ public class ComplaintService {
             // in both the AI review queue and resident complaints list.
             complaint.setAiReviewStatus("ACCEPTED");
             complaint.setAiReviewNote(note);
-            complaint.setStatus("Accepted");
+            complaint.setStatus("Resolved");
 
         } else if ("UPDATE".equals(act)) {
 
@@ -748,6 +766,15 @@ public class ComplaintService {
         }
 
         String nextStatus = status.trim();
+        String normalizedNextStatus = nextStatus.toLowerCase(Locale.ROOT);
+
+        // Critical complaints must use the AI review endpoint for their final
+        // decision so ACCEPTED/REJECTED and review audit fields stay consistent.
+        if ("critical".equalsIgnoreCase(complaint.getClassificationType())
+                && Set.of("resolved", "dismissed").contains(normalizedNextStatus)) {
+            throw new IllegalArgumentException(
+                    "Critical complaints must be finalized through the AI review action.");
+        }
 
         if (!isAllowedComplaintTransition(
                 complaint.getStatus(),
@@ -796,44 +823,34 @@ public class ComplaintService {
                 ? ""
                 : target.trim().toLowerCase(Locale.ROOT);
 
+        // Final decisions are immutable, including repeated requests for the same status.
+        if (Set.of("resolved", "dismissed", "closed").contains(from)) {
+            return false;
+        }
+
+        // Investigate may be clicked more than once; it remains an active state.
         if (from.equals(to)) {
-            return true;
+            return "pending".equals(from)
+                    || "pending ai review".equals(from)
+                    || "under review".equals(from)
+                    || "in progress".equals(from)
+                    || "investigating".equals(from);
         }
 
         return switch (from) {
-
             case "pending" ->
-                    Set.of(
-                            "under review",
-                            "in progress",
-                            "resolved"
-                    ).contains(to);
+                    Set.of("investigating", "resolved", "dismissed").contains(to);
 
             case "pending ai review" ->
-                    "under review".equals(to);
+                    "investigating".equals(to);
 
-            case "under review" ->
-                    Set.of(
-                            "in progress",
-                            "resolved",
-                            "closed"
-                    ).contains(to);
+            case "under review", "in progress" ->
+                    Set.of("investigating", "resolved", "dismissed").contains(to);
 
-            case "in progress" ->
-                    Set.of(
-                            "under review",
-                            "resolved",
-                            "closed"
-                    ).contains(to);
+            case "investigating" ->
+                    Set.of("resolved", "dismissed").contains(to);
 
-            case "resolved" ->
-                    Set.of(
-                            "closed",
-                            "under review"
-                    ).contains(to);
-
-            case "closed" ->
-                    "under review".equals(to);
+            case "resolved", "dismissed", "closed" -> false;
 
             default -> false;
         };
