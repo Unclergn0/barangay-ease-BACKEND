@@ -173,15 +173,55 @@ public class ServiceRequestController {
                         request.setRequestType(requestType.trim());
                         request.setPurpose(purpose.trim());
 
-                        if (pickupDate != null && !pickupDate.isBlank()) {
-                                request.setPickupDate(
-                                                LocalDate.parse(pickupDate));
+                        // Preferred pickup is mandatory and must fall within the
+                        // barangay's published office schedule: Monday-Friday, 8:00 AM-5:00 PM.
+                        if (pickupDate == null || pickupDate.isBlank()) {
+                                return ResponseEntity.badRequest()
+                                                .body(Map.of("message", "Please select a preferred pickup date."));
+                        }
+                        if (pickupTime == null || pickupTime.isBlank()) {
+                                return ResponseEntity.badRequest()
+                                                .body(Map.of("message", "Please select a preferred pickup time."));
                         }
 
-                        if (pickupTime != null && !pickupTime.isBlank()) {
-                                request.setPickupTime(
-                                                LocalTime.parse(pickupTime));
+                        final LocalDate selectedDate;
+                        final LocalTime selectedTime;
+                        try {
+                                selectedDate = LocalDate.parse(pickupDate.trim());
+                                selectedTime = LocalTime.parse(pickupTime.trim());
+                        } catch (java.time.format.DateTimeParseException ex) {
+                                return ResponseEntity.badRequest()
+                                                .body(Map.of("message", "Invalid pickup date or time. Please choose a valid date and time."));
                         }
+
+                        ZoneId barangayZone = ZoneId.of("Asia/Manila");
+                        LocalDate today = LocalDate.now(barangayZone);
+                        if (selectedDate.isBefore(today)) {
+                                return ResponseEntity.badRequest()
+                                                .body(Map.of("message", "Preferred pickup date cannot be in the past."));
+                        }
+
+                        DayOfWeek pickupDay = selectedDate.getDayOfWeek();
+                        if (pickupDay == DayOfWeek.SATURDAY || pickupDay == DayOfWeek.SUNDAY) {
+                                return ResponseEntity.badRequest()
+                                                .body(Map.of("message", "Barangay pickup is available Monday to Friday only."));
+                        }
+
+                        LocalTime openingTime = LocalTime.of(8, 0);
+                        LocalTime closingTime = LocalTime.of(17, 0);
+                        if (selectedTime.isBefore(openingTime) || !selectedTime.isBefore(closingTime)) {
+                                return ResponseEntity.badRequest()
+                                                .body(Map.of("message", "Please choose a pickup time between 8:00 AM and 4:59 PM, Monday to Friday."));
+                        }
+
+                        if (selectedDate.equals(today)
+                                        && !selectedTime.isAfter(LocalTime.now(barangayZone))) {
+                                return ResponseEntity.badRequest()
+                                                .body(Map.of("message", "For same-day pickup, please choose a time later than the current time."));
+                        }
+
+                        request.setPickupDate(selectedDate);
+                        request.setPickupTime(selectedTime);
 
                         request = requests.save(request);
                         createdRequestId = request.getRequestId();
@@ -221,8 +261,15 @@ public class ServiceRequestController {
                         ServiceRequest saved = requests.findById(request.getRequestId())
                                         .orElse(request);
 
-                        // "A request is received" notification (never breaks the request if it fails)
-                        notifications.requestReceived(saved);
+                        // Notification delivery is secondary: a notification failure must
+                        // not undo a valid request and its uploaded supporting documents.
+                        try {
+                                notifications.requestReceived(saved);
+                        } catch (Exception notificationException) {
+                                org.slf4j.LoggerFactory.getLogger(ServiceRequestController.class)
+                                                .warn("Service request {} was saved, but its notification could not be sent.",
+                                                                saved.getRequestId(), notificationException);
+                        }
 
                         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
 
@@ -242,8 +289,24 @@ public class ServiceRequestController {
                         if (createdRequestId != null) {
                                 try { requests.deleteById(createdRequestId); } catch (RuntimeException ignored) { }
                         }
-                        return ResponseEntity.badRequest()
-                                        .body(Map.of("message", "Unable to create service request. Check date/time and uploaded files."));
+                        // Keep the detailed cause in server logs so production failures
+                        // can be diagnosed instead of hiding every failure behind one message.
+                        org.slf4j.LoggerFactory.getLogger(ServiceRequestController.class)
+                                        .error("Failed to create service request for resident {}", user.id(), e);
+                        if (e instanceof IllegalArgumentException) {
+                                String detail = e.getMessage();
+                                if (detail == null || detail.isBlank()) {
+                                        detail = "Please verify your uploaded files and try again.";
+                                }
+                                return ResponseEntity.badRequest()
+                                                .body(Map.of("message", detail));
+                        }
+
+                        // Unexpected database, network, or storage failures are server
+                        // errors, not client-side 400 responses.
+                        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                                        .body(Map.of("message",
+                                                        "The service request could not be saved because of a server or file-storage error. Please try again later."));
                 }
         }
 
