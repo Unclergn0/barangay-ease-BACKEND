@@ -3,6 +3,20 @@ FROM maven:3.9.9-eclipse-temurin-21-alpine AS build
 
 WORKDIR /app
 
+# Configure Google Asia-Pacific Maven Central mirror
+RUN mkdir -p /root/.m2 && printf '%s\n' \
+    '<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">' \
+    '  <mirrors>' \
+    '    <mirror>' \
+    '      <id>google-maven-central-asia</id>' \
+    '      <name>Google Asia Maven Central Mirror</name>' \
+    '      <url>https://maven-central-asia.storage-download.googleapis.com/maven2/</url>' \
+    '      <mirrorOf>central</mirrorOf>' \
+    '    </mirror>' \
+    '  </mirrors>' \
+    '</settings>' \
+    > /root/.m2/settings.xml
+
 # Copy pom first for dependency caching
 COPY pom.xml ./
 
