@@ -49,4 +49,13 @@ class EmergencyKeywordScreenTest {
         assertEquals(EmergencyKeywordScreen.Level.CRITICAL, result.level());
     }
 
+    @Test
+    void suntukanIsFlaggedAsCriticalPhysicalViolence() {
+        EmergencyKeywordScreen.Result result = EmergencyKeywordScreen.screen(
+                "May suntukan sa labas at may nasaktan.");
+
+        assertEquals(EmergencyKeywordScreen.Level.CRITICAL, result.level());
+        assertEquals(EmergencyKeywordScreen.IncidentType.PHYSICAL_ASSAULT, result.incidentType());
+    }
+
 }

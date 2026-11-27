@@ -87,7 +87,7 @@ public final class EmergencyKeywordScreen {
     private static final Pattern STABBING = words(
             "sinaksak", "nasaksak", "sinaksakan",
             "nanaksak", "nanunaksak", "pananaksak",
-            "sinaksak\\s+ng", "stab", "stabs",
+            "sinaksak\\s+ng", "stab", "stabs", "saksak",
             "stabbed", "stabbing", "na-?stab(?:bed|bing)?",
             "knife\\s+attack", "knife\\s+wound", "stab\\s+wound"
     );
@@ -148,6 +148,7 @@ public final class EmergencyKeywordScreen {
 
     private static final Pattern PHYSICAL_ASSAULT = words(
             "binubugbog", "binugbog", "pambubugbog",
+            "suntukan", "nagsuntukan", "nag-?suntukan", "nakikipagsuntukan",
             "binugbog\\s+ako", "sinuntok", "sinusuntok",
             "sinipa", "sinisipa", "sinaktan", "sinasaktan",
             "physical\\s+assault", "physically\\s+attacked",

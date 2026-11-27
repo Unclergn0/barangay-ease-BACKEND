@@ -1,5 +1,5 @@
 # Stage 1: Build the application using Maven
-FROM eclipse-temurin:17-jdk-alpine AS build
+FROM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /app
 
 # Copy wrapper and pom files first
@@ -13,10 +13,10 @@ RUN ./mvnw dependency:go-offline
 
 # Copy the actual source code and package
 COPY src ./src
-RUN ./mvnw clean package -DskipTests
+RUN ./mvnw clean package
 
 # Stage 2: Run the application
-FROM eclipse-temurin:17-jdk-alpine
+FROM eclipse-temurin:21-jdk-alpine
 WORKDIR /app
 COPY --from=build /app/target/barangay-ease-0.0.1-SNAPSHOT.jar app.jar
 

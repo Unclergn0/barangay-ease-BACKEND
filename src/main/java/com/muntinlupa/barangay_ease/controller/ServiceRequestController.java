@@ -1,4 +1,3 @@
-
 package com.muntinlupa.barangay_ease.controller;
 
 import com.muntinlupa.barangay_ease.model.*;
@@ -93,12 +92,10 @@ public class ServiceRequestController {
                 Resident owner = attachment.getServiceRequest().getResident();
                 boolean allowedResident = "RESIDENT".equals(user.role()) && owner != null
                                 && owner.getResidentId().equals(Math.toIntExact(user.id()));
-                Integer requestBarangayId = attachment.getServiceRequest().getBarangayId() != null
-                                ? attachment.getServiceRequest().getBarangayId()
-                                : (owner == null ? null : owner.getBarangayId());
                 boolean allowedAdmin = "ADMIN".equals(user.role())
-                                && user.barangayId() != null && requestBarangayId != null
-                                && user.barangayId().equals(requestBarangayId);
+                                && user.barangayId() != null
+                                && attachment.getServiceRequest().getBarangayId() != null
+                                && user.barangayId().equals(attachment.getServiceRequest().getBarangayId());
                 if (!allowedResident && !allowedAdmin) return ResponseEntity.status(403).body(Map.of("message", "You cannot access this file."));
 
                 try {
@@ -393,9 +390,8 @@ public class ServiceRequestController {
 
                         files.save(attachment);
                         databaseReferenceUpdated = true;
-
-                        // The database now points to the replacement. Failure to delete
-                        // the old object must not remove the newly referenced object.
+                        // Old-file cleanup is best-effort after the DB points at the replacement.
+                        // A cleanup failure must never delete the replacement file.
                         try {
                                 if (oldPath != null && !oldPath.equals(newPath)) {
                                         storage.delete(oldPath);
@@ -521,12 +517,9 @@ public class ServiceRequestController {
                         return ResponseEntity.notFound().build();
                 }
 
-                Integer requestBarangayId = request.getBarangayId() != null
-                                ? request.getBarangayId()
-                                : (request.getResident() == null ? null : request.getResident().getBarangayId());
                 if (admin.barangayId() == null
-                                || requestBarangayId == null
-                                || !admin.barangayId().equals(requestBarangayId)) {
+                                || request.getBarangayId() == null
+                                || !admin.barangayId().equals(request.getBarangayId())) {
 
                         return ResponseEntity.status(403)
                                         .body(Map.of(

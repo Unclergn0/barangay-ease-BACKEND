@@ -80,13 +80,15 @@ public class ComplaintClassifierService {
         String safetyPriority = getSafetyPriority(screen);
 
         // Safe default if AI is unavailable or fails.
-        result.put("topic", "Other");
+        String initialTopic = isOrdinaryNoiseComplaint(complaint) && safetyPriority.equals("mild")
+                ? "Noise Complaint" : "Other";
+        result.put("topic", initialTopic);
         result.put("category", safetyPriority);
         result.put("priority", safetyPriority);
         result.put("reason", "Pending barangay personnel assessment.");
         result.put("route", getRoute(safetyPriority));
         result.put("message",
-                getResidentMessage(screen, safetyPriority, "Other"));
+                getResidentMessage(screen, safetyPriority, initialTopic));
         result.put("aiUsed", false);
 
         // AI is optional. The complaint can still be processed without it.
@@ -204,6 +206,12 @@ public class ComplaintClassifierService {
             String finalPriority = safetyPriority;
 
             String normalizedTopic = normalizeTopic(topic);
+            // Ordinary noise complaints should remain Noise Complaint even if the
+            // model uses the broader Public Disturbance label. Safety screening
+            // takes precedence when the same report includes violence/emergency.
+            if (safetyPriority.equals("mild") && isOrdinaryNoiseComplaint(complaint)) {
+                normalizedTopic = "Noise Complaint";
+            }
 
             result.put("topic", normalizedTopic);
             result.put("category", finalPriority);
@@ -357,6 +365,12 @@ public class ComplaintClassifierService {
         }
 
         return null;
+    }
+
+
+    private boolean isOrdinaryNoiseComplaint(String complaint) {
+        String normalized = complaint.toLowerCase(Locale.ROOT);
+        return normalized.matches("(?s).*\\b(?:videoke|karaoke|maingay|ingay|noise|malakas\\s+ang\\s+music|music\\s+too\\s+loud)\\b.*");
     }
 
     // =====================================================
