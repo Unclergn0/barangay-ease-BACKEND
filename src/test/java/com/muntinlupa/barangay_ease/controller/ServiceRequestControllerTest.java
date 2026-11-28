@@ -162,13 +162,13 @@ class ServiceRequestControllerTest {
     @Test
     void residentCannotViewAnotherResidentsTransactions() {
         authenticate(4L, "RESIDENT", 2);
-        when(requests.findByResident_ResidentId(4)).thenReturn(List.of());
+        when(requests.findByResident_ResidentIdOrderByCreatedAtDesc(4)).thenReturn(List.of());
 
         ResponseEntity<?> response = controller.transactions(999);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(requests).findByResident_ResidentId(4);
-        verify(requests, never()).findByResident_ResidentId(999);
+        verify(requests).findByResident_ResidentIdOrderByCreatedAtDesc(4);
+        verify(requests, never()).findByResident_ResidentIdOrderByCreatedAtDesc(999);
     }
 
     private static Resident resident(Integer id, Integer barangayId) {

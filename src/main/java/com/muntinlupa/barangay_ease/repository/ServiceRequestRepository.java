@@ -8,6 +8,10 @@ import java.util.List;
 
 public interface ServiceRequestRepository extends JpaRepository<ServiceRequest, Integer> {
     List<ServiceRequest> findByResident_ResidentId(Integer residentId);
+    List<ServiceRequest> findByResident_ResidentIdOrderByCreatedAtDesc(Integer residentId);
+
+    @Query("select count(r) from ServiceRequest r where r.resident.residentId = :residentId and lower(r.requestType) = lower(:requestType) and lower(r.status) in ('pending', 'in review', 'under review')")
+    long countActiveRequests(@Param("residentId") Integer residentId, @Param("requestType") String requestType);
     List<ServiceRequest> findByResident_BarangayId(Integer barangayId);
     List<ServiceRequest> findByBarangayId(Integer barangayId);
 

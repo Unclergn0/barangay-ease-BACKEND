@@ -73,7 +73,7 @@ public class ServiceRequestController {
                 }
 
                 return ResponseEntity.ok(
-                                requests.findByResident_ResidentId(Math.toIntExact(user.id())));
+                                requests.findByResident_ResidentIdOrderByCreatedAtDesc(Math.toIntExact(user.id())));
         }
 
 
@@ -160,6 +160,12 @@ public class ServiceRequestController {
                         }
                         if (resident.getBarangayId() == null) {
                                 return ResponseEntity.badRequest().body(Map.of("message", "Resident barangay assignment is missing."));
+                        }
+                        // A resident may have only one active request for the same document.
+                        // Completed, Rejected, and Cancelled requests remain in history and do not block re-requests.
+                        if (requests.countActiveRequests(resident.getResidentId(), requestType.trim()) > 0) {
+                                return ResponseEntity.status(HttpStatus.CONFLICT)
+                                                .body(Map.of("message", "You already have an active request for this document. Please wait until it is completed or rejected."));
                         }
                         if (filesUpload == null || filesUpload.stream().noneMatch(f -> f != null && !f.isEmpty())) {
                                 return ResponseEntity.badRequest().body(Map.of("message", "Please upload at least one supporting document."));
@@ -462,7 +468,9 @@ public class ServiceRequestController {
                                                         "Only pending requests can be cancelled."));
                 }
 
-                requests.delete(request);
+                // Keep the transaction in history; cancellation is a status change, not deletion.
+                request.setStatus("Cancelled");
+                requests.save(request);
 
                 return ResponseEntity.noContent().build();
         }

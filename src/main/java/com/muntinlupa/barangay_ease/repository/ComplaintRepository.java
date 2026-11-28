@@ -9,7 +9,7 @@ import java.util.List;
 public interface ComplaintRepository
         extends JpaRepository<Complaint, Integer> {
 
-    List<Complaint> findByResident_ResidentId(Integer residentId);
+    List<Complaint> findByResident_ResidentIdOrderByCreatedAtDesc(Integer residentId);
 
     List<Complaint>
     findByClassificationTypeIgnoreCaseOrderByCreatedAtDesc(

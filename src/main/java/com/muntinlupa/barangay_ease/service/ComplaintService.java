@@ -71,7 +71,7 @@ public class ComplaintService {
                     "Resident ID is required.");
         }
 
-        return complaints.findByResident_ResidentId(
+        return complaints.findByResident_ResidentIdOrderByCreatedAtDesc(
                 Math.toIntExact(id));
     }
 
