@@ -456,7 +456,7 @@ public class ChatService {
                     StringBuilder answer = new StringBuilder(tagalog
                             ? "Document fees sa Barangay " + barangay + ": "
                             : "Configured document fees for Barangay " + barangay + ": ");
-                    feeCatalog.fields().forEachRemaining(entry -> {
+                    feeCatalog.properties().forEach(entry -> {
                         JsonNode fee = entry.getValue().path("fee_php");
                         answer.append(serviceLabel(entry.getKey())).append(" — ")
                                 .append(fee.isNumber() && fee.asInt() == 0 ? "FREE" : fee.isNumber() ? "₱" + fee.asInt() : "fee not listed")
