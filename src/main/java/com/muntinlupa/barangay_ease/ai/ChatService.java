@@ -121,10 +121,18 @@ public class ChatService {
                 continue;
             }
 
+            String historyContent = message.getContent();
+            if ("user".equals(role) && userMessage.equals(message.getContent())) {
+                String interpretationHint = normalizeIntentMessage(userMessage);
+                if (!interpretationHint.equalsIgnoreCase(userMessage)) {
+                    historyContent += "\n[Interpretation hint for spelling/slang only: "
+                            + interpretationHint + "]";
+                }
+            }
             history.add(
                     new LlmGateway.ChatTurn(
                             role,
-                            message.getContent()
+                            historyContent
                     )
             );
         }
@@ -157,6 +165,15 @@ public class ChatService {
                    the resident changes language.
                 6. Do not force English when the resident uses Filipino.
                 7. Use simple, natural, understandable language.
+                8. Be tolerant of spelling mistakes, missing letters, repeated letters,
+                   incorrect grammar, punctuation, abbreviations, slang, and informal
+                   Filipino/Taglish wording. Never ask the resident to rewrite a message
+                   solely because it contains typos or imperfect grammar.
+                9. Infer the intended meaning from context and conversation history;
+                   recognize common shorthand such as brgy, ofc, hrs, reqs, hm, tom,
+                   pede/pwede/puwede, san, magkno, clrnc, and cert.
+                10. When the meaning is genuinely ambiguous, ask one concise clarifying
+                    question instead of guessing.
 
                 PERSONALIZATION:
                 1. Remember relevant details from the conversation history.
@@ -372,7 +389,7 @@ public class ChatService {
         JsonNode profile = knowledgeData == null
                 ? null
                 : knowledgeData.path("resident_barangay");
-        String message = userMessage == null ? "" : userMessage.toLowerCase();
+        String message = normalizeIntentMessage(userMessage);
         boolean tagalog = message.matches("(?s).*(\\b(po|opo|magkano|ano|anong|paano|saan|kailan|oras|bukas|sarado|requirements|kailangan|presyo)\\b).*" )
                 || message.contains("tagalog") || message.contains("filipino");
         boolean taglish = message.contains("po") || message.contains("ba")
@@ -386,7 +403,8 @@ public class ChatService {
                 || message.contains("oras") || message.contains("closing");
         boolean feeQuestion = message.contains("price") || message.contains("fee")
                 || message.contains("cost") || message.contains("magkano")
-                || message.contains("presyo") || message.contains("bayad");
+                || message.contains("presyo") || message.contains("bayad")
+                || message.contains("how much") || message.contains("hm");
         boolean requirementsQuestion = message.contains("requirement")
                 || message.contains("documents needed") || message.contains("kailangan")
                 || message.contains("what do i need") || message.contains("ano kailangan");
@@ -456,7 +474,7 @@ public class ChatService {
                     StringBuilder answer = new StringBuilder(tagalog
                             ? "Document fees sa Barangay " + barangay + ": "
                             : "Configured document fees for Barangay " + barangay + ": ");
-                    feeCatalog.properties().forEach(entry -> {
+                    feeCatalog.fields().forEachRemaining(entry -> {
                         JsonNode fee = entry.getValue().path("fee_php");
                         answer.append(serviceLabel(entry.getKey())).append(" — ")
                                 .append(fee.isNumber() && fee.asInt() == 0 ? "FREE" : fee.isNumber() ? "₱" + fee.asInt() : "fee not listed")
@@ -475,17 +493,106 @@ public class ChatService {
 
 
     private String detectServiceKey(String message) {
-        if (message.contains("clearance") && (message.contains("business") || message.contains("permit"))) return "business_permit_clearance";
-        if (message.contains("endorsement")) return "business_permit_endorsement";
-        if (message.contains("barangay clearance") || message.matches(".*\\bclearance\\b.*")) return "barangay_clearance";
-        if (message.contains("indigency") || message.contains("indigent")) return "certificate_of_indigency";
-        if (message.contains("residency") || message.contains("resident certificate")) return "residency_certificate";
-        if (message.contains("job seeker") || message.contains("jobseeker")) return "first_time_jobseeker";
-        if (message.contains("barangay id") || message.contains("brgy id")) return "barangay_id";
-        if (message.contains("good moral")) return "good_moral";
-        if (message.contains("single status") || message.contains("co-habitation") || message.contains("cohabitation")) return "single_status";
-        if (message.contains("guardianship") || message.contains("guardian certificate")) return "guardianship";
+        String normalized = normalizeIntentMessage(message);
+        if (normalized.contains("clearance") && (normalized.contains("business") || normalized.contains("permit"))) return "business_permit_clearance";
+        if (normalized.contains("endorsement")) return "business_permit_endorsement";
+        if (normalized.contains("barangay clearance") || normalized.matches("(?s).*\\bclearance\\b.*")) return "barangay_clearance";
+        if (normalized.contains("indigency") || normalized.contains("indigent")) return "certificate_of_indigency";
+        if (normalized.contains("residency") || normalized.contains("resident certificate")) return "residency_certificate";
+        if (normalized.contains("job seeker") || normalized.contains("jobseeker")) return "first_time_jobseeker";
+        if (normalized.contains("barangay id") || normalized.contains("brgy id")) return "barangay_id";
+        if (normalized.contains("good moral")) return "good_moral";
+        if (normalized.contains("single status") || normalized.contains("co-habitation") || normalized.contains("cohabitation")) return "single_status";
+        if (normalized.contains("guardianship") || normalized.contains("guardian certificate")) return "guardianship";
         return null;
+    }
+
+    /** Normalizes text for intent matching only; the resident's original message is preserved. */
+    static String normalizeIntentMessage(String input) {
+        if (input == null || input.isBlank()) return "";
+        String normalized = input.toLowerCase()
+                .replaceAll("[^a-z0-9\\s]", " ")
+                .replaceAll("\\s+", " ").trim();
+
+        // Common phrase-level shorthand and misspellings, longest phrases first.
+        String[][] phraseAliases = {
+                {"ofc hrs", "office hours"}, {"ofc hour", "office hours"},
+                {"office hrs", "office hours"}, {"office hr", "office hours"},
+                {"officehour", "office hours"}, {"operating hrs", "office hours"},
+                {"opening hrs", "office hours"}, {"closing hrs", "office hours"},
+                {"what time u open", "what time open"}, {"what time are u open", "what time open"},
+                {"what time r u open", "what time open"}, {"hangang anong oras", "hanggang anong oras"},
+                {"gaano katgal", "gaano katagal"}, {"gaano kataggal", "gaano katagal"},
+                {"magkno", "magkano"}, {"magkano po", "magkano"},
+                {"clrnc", "clearance"}, {"brgy clrance", "barangay clearance"},
+                {"brgy clearence", "barangay clearance"}, {"brgy clearance", "barangay clearance"},
+                {"barangay clearence", "barangay clearance"}, {"barangay clerance", "barangay clearance"},
+                {"reqs", "requirements"}, {"req", "requirements"},
+                {"docs needed", "documents needed"}, {"docu", "document"},
+                {"tom", "tomorrow"}, {"tommorow", "tomorrow"}, {"tmrw", "tomorrow"},
+                {"walkin", "walk in"}, {"walk in ba", "walk in"},
+                {"hm", "how much"}, {"how much", "how much"},
+                {"pede", "pwede"}, {"pedeng", "pwede"}, {"puede", "pwede"},
+                {"san", "saan"}, {"anu", "ano"}, {"wla", "wala"},
+                {"resid", "residency"}, {"indgency", "indigency"},
+                {"indigincy", "indigency"}, {"indigense", "indigency"},
+                {"requirments", "requirements"}, {"requiremnts", "requirements"},
+                {"requirementz", "requirements"}, {"clearence", "clearance"},
+                {"clerance", "clearance"}, {"clereance", "clearance"},
+                {"certifcate", "certificate"}, {"certficate", "certificate"},
+                {"bussiness", "business"}, {"buisness", "business"}, {"busines", "business"},
+                {"appointmnt", "appointment"}, {"appoinment", "appointment"},
+                {"procesing", "processing"}, {"proccessing", "processing"},
+                {"residense", "residency"}, {"residence cert", "residency certificate"},
+                {"jobseeker", "job seeker"}, {"job seeker cert", "job seeker certificate"},
+                {"brgy", "barangay"}, {"baranggay", "barangay"},
+                {"ofice", "office"}, {"offce", "office"}, {"offcie", "office"},
+                {"hurs", "hours"}, {"hrs", "hours"}, {"hr", "hours"},
+        };
+        for (String[] alias : phraseAliases) {
+            normalized = normalized.replaceAll("\\b" + java.util.regex.Pattern.quote(alias[0]) + "\\b",
+                    java.util.regex.Matcher.quoteReplacement(alias[1]));
+        }
+
+        // A conservative one-edit fuzzy pass for high-value service and intent terms.
+        String[] knownTerms = {"office", "hours", "clearance", "requirements", "indigency",
+                "residency", "certificate", "processing", "appointment", "business",
+                "endorsement", "jobseeker", "barangay", "permit", "fee", "price",
+                "schedule", "opening", "closing", "documents", "needed", "tomorrow",
+                "complaint", "guardianship", "cohabitation", "single", "status", "moral"};
+        StringBuilder corrected = new StringBuilder();
+        for (String token : normalized.split(" ")) {
+            String best = token;
+            int bestDistance = 2;
+            if (token.length() >= 5) {
+                for (String candidate : knownTerms) {
+                    if (Math.abs(token.length() - candidate.length()) > 1) continue;
+                    int distance = editDistanceAtMostOne(token, candidate);
+                    if (distance == 1 && bestDistance > distance) {
+                        best = candidate;
+                        bestDistance = distance;
+                    }
+                }
+            }
+            if (!corrected.isEmpty()) corrected.append(' ');
+            corrected.append(best);
+        }
+        return corrected.toString();
+    }
+
+    private static int editDistanceAtMostOne(String a, String b) {
+        if (a.equals(b)) return 0;
+        if (Math.abs(a.length() - b.length()) > 1) return 2;
+        int i = 0, j = 0, edits = 0;
+        while (i < a.length() && j < b.length()) {
+            if (a.charAt(i) == b.charAt(j)) { i++; j++; continue; }
+            if (++edits > 1) return 2;
+            if (a.length() > b.length()) i++;
+            else if (b.length() > a.length()) j++;
+            else { i++; j++; }
+        }
+        if (i < a.length() || j < b.length()) edits++;
+        return edits <= 1 ? edits : 2;
     }
 
     private String serviceLabel(String key) {
