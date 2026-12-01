@@ -1,8 +1,13 @@
 package com.muntinlupa.barangay_ease.ai;
 
 import org.junit.jupiter.api.Test;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.InputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChatServiceNormalizationTest {
 
@@ -24,6 +29,28 @@ class ChatServiceNormalizationTest {
     void normalizesCasualFilipinoAndScheduleWords() {
         assertEquals("pwede walk in tomorrow", ChatService.normalizeIntentMessage("pede walkin tom"));
         assertEquals("gaano katagal processing", ChatService.normalizeIntentMessage("gaano katgal procesing"));
+    }
+
+    @Test
+    void detectsOfficeHoursQuestionsWithTyposAndInformalPhrasing() {
+        assertTrue(ChatService.isOfficeHoursQuestion(ChatService.normalizeIntentMessage("ano ang offce hours nyo?")));
+        assertTrue(ChatService.isOfficeHoursQuestion(ChatService.normalizeIntentMessage("ofc hrs bukas ba")));
+        assertTrue(ChatService.isOfficeHoursQuestion(ChatService.normalizeIntentMessage("what time are you open")));
+        assertTrue(ChatService.isOfficeHoursQuestion(ChatService.normalizeIntentMessage("working days and schedule")));
+    }
+
+    @Test
+    void allBarangayProfilesHaveWeekdayOfficeHoursConfigured() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        try (InputStream stream = getClass().getClassLoader().getResourceAsStream("knowledge/barangay-knowledge.json")) {
+            assertTrue(stream != null, "knowledge database should be available on the test classpath");
+            JsonNode profiles = mapper.readTree(stream).path("barangay_profiles");
+            assertEquals(9, profiles.size());
+            for (JsonNode profile : profiles) {
+                assertEquals("8:00 AM - 5:00 PM", profile.path("office_hours").path("weekdays").asText(),
+                        "weekday hours should be configured for " + profile.path("name").asText());
+            }
+        }
     }
 
     @Test

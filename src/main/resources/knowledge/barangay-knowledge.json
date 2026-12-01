@@ -321,6 +321,9 @@
           "Bayanan Baywalk Covered Court",
           "Bayanan Elementary School"
         ]
+      },
+      "office_hours": {
+        "weekdays": "8:00 AM - 5:00 PM"
       }
     },
     {
@@ -392,6 +395,9 @@
           "Buli Elementary School Gym",
           "Buli Covered Court"
         ]
+      },
+      "office_hours": {
+        "weekdays": "8:00 AM - 5:00 PM"
       }
     },
     {
@@ -463,6 +469,9 @@
           "Cupang Elementary School",
           "Alabang Hills Village Gym"
         ]
+      },
+      "office_hours": {
+        "weekdays": "8:00 AM - 5:00 PM"
       }
     },
     {
@@ -535,6 +544,9 @@
           "MCTI Covered Court",
           "PLMUN Gymnasium"
         ]
+      },
+      "office_hours": {
+        "weekdays": "8:00 AM - 5:00 PM"
       }
     },
     {
@@ -611,6 +623,9 @@
           "Putatan Elementary School",
           "Lakeview Covered Court"
         ]
+      },
+      "office_hours": {
+        "weekdays": "8:00 AM - 5:00 PM"
       }
     },
     {
@@ -685,6 +700,9 @@
           "Sucat Elementary School",
           "Solano Hills Covered Court"
         ]
+      },
+      "office_hours": {
+        "weekdays": "8:00 AM - 5:00 PM"
       }
     },
     {
@@ -760,6 +778,9 @@
           "Tunasan Elementary School Gym",
           "Victoria Homes Covered Court"
         ]
+      },
+      "office_hours": {
+        "weekdays": "8:00 AM - 5:00 PM"
       }
     },
     {
@@ -831,6 +852,9 @@
           "De La Salle Zobel Gym",
           "Cuenca Community Center"
         ]
+      },
+      "office_hours": {
+        "weekdays": "8:00 AM - 5:00 PM"
       }
     }
   ],

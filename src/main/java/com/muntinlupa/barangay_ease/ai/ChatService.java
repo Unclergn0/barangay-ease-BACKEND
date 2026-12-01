@@ -1,3 +1,4 @@
+
 package com.muntinlupa.barangay_ease.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -122,13 +123,20 @@ public class ChatService {
             }
 
             String historyContent = message.getContent();
-            if ("user".equals(role) && userMessage.equals(message.getContent())) {
-                String interpretationHint = normalizeIntentMessage(userMessage);
+
+            if ("user".equals(role)
+                    && userMessage.equals(message.getContent())) {
+
+                String interpretationHint =
+                        normalizeIntentMessage(userMessage);
+
                 if (!interpretationHint.equalsIgnoreCase(userMessage)) {
-                    historyContent += "\n[Interpretation hint for spelling/slang only: "
-                            + interpretationHint + "]";
+                    historyContent +=
+                            "\n[Interpretation hint for spelling/slang only: "
+                                    + interpretationHint + "]";
                 }
             }
+
             history.add(
                     new LlmGateway.ChatTurn(
                             role,
@@ -201,26 +209,30 @@ public class ChatService {
                 4. Format monetary amounts in Philippine pesos (₱).
                 5. Do not calculate or change a stored fee.
                 6. Do not mix information between barangays.
-                7. Do not invent telephone numbers, email addresses,
-                   physical addresses, office hours, or emergency contacts.
-                8. If a requested field is missing from the database,
+                7. All nine BarangayEase barangay profiles have weekday office hours
+                   of 8:00 AM to 5:00 PM (Monday-Friday). This schedule is configured
+                   in each barangay profile and is verified for this app. State it
+                   directly whenever asked about office hours; do not claim that weekday
+                   hours are missing. Do not invent Saturday hours or other schedules
+                   when those fields are not configured.
+                8. Do not invent telephone numbers, email addresses,
+                   physical addresses, or emergency contacts.
+                9. If another requested field is missing from the database,
                    explain briefly that the information is not available
                    in the current BarangayEase records.
-                9. Do not interpret a missing fee as FREE.
-                10. Do not claim that an application has been submitted,
+                10. Do not interpret a missing fee as FREE.
+                11. Do not claim that an application has been submitted,
                     approved, or processed unless the system confirms it.
 
                 EXACT KNOWLEDGE RETRIEVAL (IMPORTANT):
                 1. Before answering any factual question, identify the relevant field
                    in the supplied knowledge database and use its exact value.
                 2. Office schedule questions MUST inspect
-                   resident_barangay.office_hours.weekdays,
-                   resident_barangay.office_hours.saturday, and
-                   resident_barangay.office_hours.cutoff_time. State each field that
-                   exists; never omit a configured time. If office_hours is null or
-                   a requested subfield is missing, say that the current record has
-                   no verified value for it. Do not infer office hours from the
-                   city-wide schedule or another barangay.
+                   resident_barangay.office_hours. All barangays have the same
+                   configured weekday schedule: Monday-Friday, 8:00 AM-5:00 PM.
+                   Answer this directly. Include Saturday or document cutoff details
+                   only when those fields are explicitly configured in that profile;
+                   do not invent them.
                 3. Document price questions MUST retrieve the resident_barangay
                    fees_and_processing entry for the requested document and state
                    fee_php exactly, plus processing_time when available. A value
@@ -230,11 +242,11 @@ public class ChatService {
                    .service_requirements_from_website for requirements shown in
                    the resident website. List them without inventing extras.
                 5. If the user asks generally about document fees, list the
-                   configured document fees for this resident's barangay, rather
-                   than replying with only a single example.
+                   configured document fees for this resident's barangay,
+                   rather than replying with only a single example.
                 6. Prioritize exact retrieval and direct answer over vague
-                   summaries. Include the relevant exact schedule, fee, requirements,
-                   or processing time in the response.
+                   summaries. Include the relevant exact schedule, fee,
+                   requirements, or processing time in the response.
 
                 ONLINE SERVICE REQUEST WORKFLOW:
                 1. Use website_online_service_request_process as the source of truth
@@ -297,12 +309,20 @@ public class ChatService {
                     reply = aiReply.trim();
                     source = "BarangayEase AI (Gemini/Groq)";
                 } else {
-                    reply = createFallbackReply(barangay, userMessage, knowledgeData);
+                    reply = createFallbackReply(
+                            barangay,
+                            userMessage,
+                            knowledgeData
+                    );
                     source = "BarangayEase Knowledge Base Fallback";
                 }
 
             } else {
-                reply = createFallbackReply(barangay, userMessage, knowledgeData);
+                reply = createFallbackReply(
+                        barangay,
+                        userMessage,
+                        knowledgeData
+                );
                 source = "BarangayEase Knowledge Base Fallback";
             }
 
@@ -310,14 +330,22 @@ public class ChatService {
 
             log.warn("AI provider unavailable: {}", e.getMessage());
 
-            reply = createFallbackReply(barangay, userMessage, knowledgeData);
+            reply = createFallbackReply(
+                    barangay,
+                    userMessage,
+                    knowledgeData
+            );
             source = "BarangayEase Knowledge Base Fallback";
 
         } catch (Exception e) {
 
             log.error("Unexpected AI chat error", e);
 
-            reply = createFallbackReply(barangay, userMessage, knowledgeData);
+            reply = createFallbackReply(
+                    barangay,
+                    userMessage,
+                    knowledgeData
+            );
             source = "BarangayEase Knowledge Base Fallback";
         }
 
@@ -356,7 +384,9 @@ public class ChatService {
                     ChatConversation conversation =
                             new ChatConversation();
 
-                    conversation.setOwnerUserId(Math.toIntExact(currentUser.id()));
+                    conversation.setOwnerUserId(
+                            Math.toIntExact(currentUser.id())
+                    );
                     conversation.setOwnerRole(role);
                     conversation.setBarangay(barangay);
 
@@ -389,213 +419,509 @@ public class ChatService {
         JsonNode profile = knowledgeData == null
                 ? null
                 : knowledgeData.path("resident_barangay");
+
         String message = normalizeIntentMessage(userMessage);
-        boolean tagalog = message.matches("(?s).*(\\b(po|opo|magkano|ano|anong|paano|saan|kailan|oras|bukas|sarado|requirements|kailangan|presyo)\\b).*" )
-                || message.contains("tagalog") || message.contains("filipino");
-        boolean taglish = message.contains("po") || message.contains("ba")
-                || message.contains("pwede") || message.contains("pede")
-                || message.contains("naman") || message.contains("yung")
-                || message.contains("ano") || message.contains("magkano");
-        boolean hoursQuestion = message.contains("office hour")
-                || message.contains("office hours") || message.contains("operating hour")
-                || message.contains("schedule") || message.contains("open")
-                || message.contains("bukas") || message.contains("anong oras")
-                || message.contains("oras") || message.contains("closing");
-        boolean feeQuestion = message.contains("price") || message.contains("fee")
-                || message.contains("cost") || message.contains("magkano")
-                || message.contains("presyo") || message.contains("bayad")
-                || message.contains("how much") || message.contains("hm");
+
+        boolean tagalog = message.matches(
+                "(?s).*(\\b(po|opo|magkano|ano|anong|paano|saan|kailan|oras|bukas|sarado|requirements|kailangan|presyo)\\b).*"
+        ) || message.contains("tagalog")
+                || message.contains("filipino");
+
+        boolean taglish = message.contains("po")
+                || message.contains("ba")
+                || message.contains("pwede")
+                || message.contains("pede")
+                || message.contains("naman")
+                || message.contains("yung")
+                || message.contains("ano")
+                || message.contains("magkano");
+
+        boolean hoursQuestion = isOfficeHoursQuestion(message);
+
+        boolean feeQuestion = message.contains("price")
+                || message.contains("fee")
+                || message.contains("cost")
+                || message.contains("magkano")
+                || message.contains("presyo")
+                || message.contains("bayad")
+                || message.contains("how much")
+                || message.contains("hm");
+
         boolean requirementsQuestion = message.contains("requirement")
-                || message.contains("documents needed") || message.contains("kailangan")
-                || message.contains("what do i need") || message.contains("ano kailangan");
+                || message.contains("documents needed")
+                || message.contains("kailangan")
+                || message.contains("what do i need")
+                || message.contains("ano kailangan");
+
         boolean processingQuestion = message.contains("processing")
-                || message.contains("how long") || message.contains("gaano katagal")
-                || message.contains("tagal") || message.contains("minutes");
+                || message.contains("how long")
+                || message.contains("gaano katagal")
+                || message.contains("tagal")
+                || message.contains("minutes");
 
         if (profile != null && profile.isObject()) {
+
             if (hoursQuestion) {
+
                 JsonNode hours = profile.path("office_hours");
+
                 if (hours.isObject() && !hours.isEmpty()) {
+
                     StringBuilder answer = new StringBuilder();
-                    if (taglish) answer.append("Office hours ng Barangay ").append(barangay).append(": ");
-                    else if (tagalog) answer.append("Oras ng opisina ng Barangay ").append(barangay).append(": ");
-                    else answer.append("Barangay ").append(barangay).append(" office hours: ");
-                    if (hours.hasNonNull("weekdays")) answer.append("Weekdays: ").append(hours.path("weekdays").asText()).append(". ");
-                    if (hours.hasNonNull("saturday")) answer.append("Saturday: ").append(hours.path("saturday").asText()).append(". ");
-                    if (hours.hasNonNull("cutoff_time")) answer.append("Document cutoff: ").append(hours.path("cutoff_time").asText()).append(". ");
+
+                    if (taglish) {
+                        answer.append("Office hours ng Barangay ")
+                                .append(barangay)
+                                .append(": ");
+                    } else if (tagalog) {
+                        answer.append("Oras ng opisina ng Barangay ")
+                                .append(barangay)
+                                .append(": ");
+                    } else {
+                        answer.append("Barangay ")
+                                .append(barangay)
+                                .append(" office hours: ");
+                    }
+
+                    if (hours.hasNonNull("weekdays")) {
+                        answer.append("Monday-Friday: ")
+                                .append(hours.path("weekdays").asText())
+                                .append(". ");
+                    }
+
+                    if (hours.hasNonNull("saturday")) {
+                        answer.append("Saturday: ")
+                                .append(hours.path("saturday").asText())
+                                .append(". ");
+                    }
+
+                    if (hours.hasNonNull("cutoff_time")) {
+                        answer.append("Document cutoff: ")
+                                .append(hours.path("cutoff_time").asText())
+                                .append(". ");
+                    }
+
                     return answer.toString().trim();
                 }
-                if (taglish) return "Wala pang verified office hours sa BarangayEase records para sa Barangay " + barangay + ". Please confirm directly sa Barangay Hall.";
+
+                if (taglish) {
+                    return "Wala pang verified office hours sa BarangayEase records para sa Barangay "
+                            + barangay
+                            + ". Please confirm directly sa Barangay Hall.";
+                }
+
                 return tagalog
-                        ? "Wala pang verified na oras ng opisina sa current BarangayEase records para sa Barangay " + barangay + ". Pakikumpirma po sa Barangay Hall."
-                        : "Verified office hours are not available in the current BarangayEase records for Barangay " + barangay + ". Please confirm directly with the barangay office.";
+                        ? "Wala pang verified na oras ng opisina sa current BarangayEase records para sa Barangay "
+                                + barangay
+                                + ". Pakikumpirma po sa Barangay Hall."
+                        : "Verified office hours are not available in the current BarangayEase records for Barangay "
+                                + barangay
+                                + ". Please confirm directly with the barangay office.";
             }
 
             String serviceKey = detectServiceKey(message);
-            if (serviceKey != null && (feeQuestion || processingQuestion || requirementsQuestion)) {
-                JsonNode fees = profile.path("fees_and_processing").path(serviceKey);
+
+            if (serviceKey != null
+                    && (feeQuestion
+                    || processingQuestion
+                    || requirementsQuestion)) {
+
+                JsonNode fees = profile
+                        .path("fees_and_processing")
+                        .path(serviceKey);
+
                 String serviceLabel = serviceLabel(serviceKey);
+
                 StringBuilder answer = new StringBuilder();
+
                 if (feeQuestion || processingQuestion) {
+
                     if (fees.has("fee_php")) {
+
                         int fee = fees.path("fee_php").asInt();
-                        if (taglish) answer.append(serviceLabel).append(" fee: ");
-                        else if (tagalog) answer.append("Bayad para sa ").append(serviceLabel).append(": ");
-                        else answer.append(serviceLabel).append(" fee: ");
-                        answer.append(fee == 0 ? "FREE" : "₱" + fee).append(". ");
+
+                        if (taglish) {
+                            answer.append(serviceLabel).append(" fee: ");
+                        } else if (tagalog) {
+                            answer.append("Bayad para sa ")
+                                    .append(serviceLabel)
+                                    .append(": ");
+                        } else {
+                            answer.append(serviceLabel).append(" fee: ");
+                        }
+
+                        answer.append(
+                                fee == 0 ? "FREE" : "₱" + fee
+                        ).append(". ");
+
                     } else {
-                        answer.append(tagalog ? "Walang fee na verified sa records para sa " : "No fee is verified in the current records for ")
-                                .append(serviceLabel).append(". ");
+
+                        answer.append(
+                                tagalog
+                                        ? "Walang fee na verified sa records para sa "
+                                        : "No fee is verified in the current records for "
+                        ).append(serviceLabel).append(". ");
                     }
+
                     if (fees.hasNonNull("processing_time")) {
-                        answer.append(tagalog && !taglish ? "Oras ng processing: " : "Processing time: ")
-                                .append(fees.path("processing_time").asText()).append(". ");
+                        answer.append(
+                                tagalog && !taglish
+                                        ? "Oras ng processing: "
+                                        : "Processing time: "
+                        ).append(fees.path("processing_time").asText())
+                                .append(". ");
                     }
                 }
+
                 if (requirementsQuestion) {
-                    JsonNode requirements = knowledgeData.path("website_online_service_request_process")
+
+                    JsonNode requirements = knowledgeData
+                            .path("website_online_service_request_process")
                             .path("online_document_request")
-                            .path("service_requirements_from_website").path(serviceLabel);
+                            .path("service_requirements_from_website")
+                            .path(serviceLabel);
+
                     if (requirements.isArray() && !requirements.isEmpty()) {
-                        answer.append(tagalog && !taglish ? "Mga requirements: " : "Requirements: ");
+
+                        answer.append(
+                                tagalog && !taglish
+                                        ? "Mga requirements: "
+                                        : "Requirements: "
+                        );
+
                         for (int i = 0; i < requirements.size(); i++) {
                             if (i > 0) answer.append("; ");
                             answer.append(requirements.get(i).asText());
                         }
+
                         answer.append(". ");
                     }
                 }
-                if (!answer.isEmpty()) return answer.toString().trim();
+
+                if (!answer.isEmpty()) {
+                    return answer.toString().trim();
+                }
             }
 
             if (feeQuestion && serviceKey == null) {
+
                 JsonNode feeCatalog = profile.path("fees_and_processing");
+
                 if (feeCatalog.isObject() && !feeCatalog.isEmpty()) {
-                    StringBuilder answer = new StringBuilder(tagalog
-                            ? "Document fees sa Barangay " + barangay + ": "
-                            : "Configured document fees for Barangay " + barangay + ": ");
-                    feeCatalog.fields().forEachRemaining(entry -> {
+
+                    StringBuilder answer = new StringBuilder(
+                            tagalog
+                                    ? "Document fees sa Barangay " + barangay + ": "
+                                    : "Configured document fees for Barangay " + barangay + ": "
+                    );
+
+                    // FIX: Use properties() instead of deprecated fields()
+                    feeCatalog.properties().forEach(entry -> {
+
                         JsonNode fee = entry.getValue().path("fee_php");
-                        answer.append(serviceLabel(entry.getKey())).append(" — ")
-                                .append(fee.isNumber() && fee.asInt() == 0 ? "FREE" : fee.isNumber() ? "₱" + fee.asInt() : "fee not listed")
+
+                        answer.append(serviceLabel(entry.getKey()))
+                                .append(" — ")
+                                .append(
+                                        fee.isNumber() && fee.asInt() == 0
+                                                ? "FREE"
+                                                : fee.isNumber()
+                                                        ? "₱" + fee.asInt()
+                                                        : "fee not listed"
+                                )
                                 .append("; ");
                     });
+
                     return answer.toString().trim();
                 }
             }
         }
 
-        if (taglish) return "Natanggap ko ang message mo para sa Barangay " + barangay + ". Hindi available ang AI service ngayon, at wala akong verified info para dito. Please try again later or confirm sa Barangay Hall.";
+        if (taglish) {
+            return "Natanggap ko ang message mo para sa Barangay "
+                    + barangay
+                    + ". Hindi available ang AI service ngayon, at wala akong verified info para dito. Please try again later or confirm sa Barangay Hall.";
+        }
+
         return tagalog
-                ? "Natanggap ang mensahe mo para sa Barangay " + barangay + ". Hindi available ang AI service ngayon at wala akong sapat na verified na impormasyon para sagutin ito. Pakikumpirma po sa Barangay Hall."
-                : "Your message was received for Barangay " + barangay + ". The AI service is unavailable right now, and I don't have enough verified knowledge data to answer this. Please try again later or confirm with the barangay office.";
+                ? "Natanggap ang mensahe mo para sa Barangay "
+                        + barangay
+                        + ". Hindi available ang AI service ngayon at wala akong sapat na verified na impormasyon para sagutin ito. Pakikumpirma po sa Barangay Hall."
+                : "Your message was received for Barangay "
+                        + barangay
+                        + ". The AI service is unavailable right now, and I don't have enough verified knowledge to answer this. Please try again later or confirm with the barangay office.";
     }
 
-
     private String detectServiceKey(String message) {
+
         String normalized = normalizeIntentMessage(message);
-        if (normalized.contains("clearance") && (normalized.contains("business") || normalized.contains("permit"))) return "business_permit_clearance";
-        if (normalized.contains("endorsement")) return "business_permit_endorsement";
-        if (normalized.contains("barangay clearance") || normalized.matches("(?s).*\\bclearance\\b.*")) return "barangay_clearance";
-        if (normalized.contains("indigency") || normalized.contains("indigent")) return "certificate_of_indigency";
-        if (normalized.contains("residency") || normalized.contains("resident certificate")) return "residency_certificate";
-        if (normalized.contains("job seeker") || normalized.contains("jobseeker")) return "first_time_jobseeker";
-        if (normalized.contains("barangay id") || normalized.contains("brgy id")) return "barangay_id";
-        if (normalized.contains("good moral")) return "good_moral";
-        if (normalized.contains("single status") || normalized.contains("co-habitation") || normalized.contains("cohabitation")) return "single_status";
-        if (normalized.contains("guardianship") || normalized.contains("guardian certificate")) return "guardianship";
+
+        if (normalized.contains("clearance")
+                && (normalized.contains("business")
+                || normalized.contains("permit"))) {
+            return "business_permit_clearance";
+        }
+
+        if (normalized.contains("endorsement")) {
+            return "business_permit_endorsement";
+        }
+
+        if (normalized.contains("barangay clearance")
+                || normalized.matches("(?s).*\\bclearance\\b.*")) {
+            return "barangay_clearance";
+        }
+
+        if (normalized.contains("indigency")
+                || normalized.contains("indigent")) {
+            return "certificate_of_indigency";
+        }
+
+        if (normalized.contains("residency")
+                || normalized.contains("resident certificate")) {
+            return "residency_certificate";
+        }
+
+        if (normalized.contains("job seeker")
+                || normalized.contains("jobseeker")) {
+            return "first_time_jobseeker";
+        }
+
+        if (normalized.contains("barangay id")
+                || normalized.contains("brgy id")) {
+            return "barangay_id";
+        }
+
+        if (normalized.contains("good moral")) {
+            return "good_moral";
+        }
+
+        if (normalized.contains("single status")
+                || normalized.contains("co-habitation")
+                || normalized.contains("cohabitation")) {
+            return "single_status";
+        }
+
+        if (normalized.contains("guardianship")
+                || normalized.contains("guardian certificate")) {
+            return "guardianship";
+        }
+
         return null;
+    }
+
+    /** Detects office-hours intent from an already normalized resident message. */
+    static boolean isOfficeHoursQuestion(String normalizedMessage) {
+
+        String message = normalizedMessage == null
+                ? ""
+                : normalizedMessage;
+
+        return message.contains("office hour")
+                || message.contains("operating hour")
+                || message.contains("business hour")
+                || message.contains("work hour")
+                || message.contains("office schedule")
+                || message.contains("schedule")
+                || message.contains("what time")
+                || message.contains("open")
+                || message.contains("bukas")
+                || message.contains("anong oras")
+                || message.contains("oras")
+                || message.contains("closing")
+                || message.contains("hanggang")
+                || message.contains("weekday")
+                || message.contains("working day");
     }
 
     /** Normalizes text for intent matching only; the resident's original message is preserved. */
     static String normalizeIntentMessage(String input) {
-        if (input == null || input.isBlank()) return "";
+
+        if (input == null || input.isBlank()) {
+            return "";
+        }
+
         String normalized = input.toLowerCase()
                 .replaceAll("[^a-z0-9\\s]", " ")
-                .replaceAll("\\s+", " ").trim();
+                .replaceAll("\\s+", " ")
+                .trim();
 
         // Common phrase-level shorthand and misspellings, longest phrases first.
         String[][] phraseAliases = {
-                {"ofc hrs", "office hours"}, {"ofc hour", "office hours"},
-                {"office hrs", "office hours"}, {"office hr", "office hours"},
-                {"officehour", "office hours"}, {"operating hrs", "office hours"},
-                {"opening hrs", "office hours"}, {"closing hrs", "office hours"},
-                {"what time u open", "what time open"}, {"what time are u open", "what time open"},
-                {"what time r u open", "what time open"}, {"hangang anong oras", "hanggang anong oras"},
-                {"gaano katgal", "gaano katagal"}, {"gaano kataggal", "gaano katagal"},
-                {"magkno", "magkano"}, {"magkano po", "magkano"},
-                {"clrnc", "clearance"}, {"brgy clrance", "barangay clearance"},
-                {"brgy clearence", "barangay clearance"}, {"brgy clearance", "barangay clearance"},
-                {"barangay clearence", "barangay clearance"}, {"barangay clerance", "barangay clearance"},
-                {"reqs", "requirements"}, {"req", "requirements"},
-                {"docs needed", "documents needed"}, {"docu", "document"},
-                {"tom", "tomorrow"}, {"tommorow", "tomorrow"}, {"tmrw", "tomorrow"},
-                {"walkin", "walk in"}, {"walk in ba", "walk in"},
-                {"hm", "how much"}, {"how much", "how much"},
-                {"pede", "pwede"}, {"pedeng", "pwede"}, {"puede", "pwede"},
-                {"san", "saan"}, {"anu", "ano"}, {"wla", "wala"},
-                {"resid", "residency"}, {"indgency", "indigency"},
-                {"indigincy", "indigency"}, {"indigense", "indigency"},
-                {"requirments", "requirements"}, {"requiremnts", "requirements"},
-                {"requirementz", "requirements"}, {"clearence", "clearance"},
-                {"clerance", "clearance"}, {"clereance", "clearance"},
-                {"certifcate", "certificate"}, {"certficate", "certificate"},
-                {"bussiness", "business"}, {"buisness", "business"}, {"busines", "business"},
-                {"appointmnt", "appointment"}, {"appoinment", "appointment"},
-                {"procesing", "processing"}, {"proccessing", "processing"},
-                {"residense", "residency"}, {"residence cert", "residency certificate"},
-                {"jobseeker", "job seeker"}, {"job seeker cert", "job seeker certificate"},
-                {"brgy", "barangay"}, {"baranggay", "barangay"},
-                {"ofice", "office"}, {"offce", "office"}, {"offcie", "office"},
-                {"hurs", "hours"}, {"hrs", "hours"}, {"hr", "hours"},
+                {"ofc hrs", "office hours"},
+                {"ofc hour", "office hours"},
+                {"office hrs", "office hours"},
+                {"office hr", "office hours"},
+                {"officehour", "office hours"},
+                {"operating hrs", "office hours"},
+                {"opening hrs", "office hours"},
+                {"closing hrs", "office hours"},
+                {"what time u open", "what time open"},
+                {"what time are u open", "what time open"},
+                {"what time r u open", "what time open"},
+                {"hangang anong oras", "hanggang anong oras"},
+                {"gaano katgal", "gaano katagal"},
+                {"gaano kataggal", "gaano katagal"},
+                {"magkno", "magkano"},
+                {"magkano po", "magkano"},
+                {"clrnc", "clearance"},
+                {"brgy clrance", "barangay clearance"},
+                {"brgy clearence", "barangay clearance"},
+                {"brgy clearance", "barangay clearance"},
+                {"barangay clearence", "barangay clearance"},
+                {"barangay clerance", "barangay clearance"},
+                {"reqs", "requirements"},
+                {"req", "requirements"},
+                {"docs needed", "documents needed"},
+                {"docu", "document"},
+                {"tom", "tomorrow"},
+                {"tommorow", "tomorrow"},
+                {"tmrw", "tomorrow"},
+                {"walkin", "walk in"},
+                {"walk in ba", "walk in"},
+                {"hm", "how much"},
+                {"how much", "how much"},
+                {"pede", "pwede"},
+                {"pedeng", "pwede"},
+                {"puede", "pwede"},
+                {"san", "saan"},
+                {"anu", "ano"},
+                {"wla", "wala"},
+                {"resid", "residency"},
+                {"indgency", "indigency"},
+                {"indigincy", "indigency"},
+                {"indigense", "indigency"},
+                {"requirments", "requirements"},
+                {"requiremnts", "requirements"},
+                {"requirementz", "requirements"},
+                {"clearence", "clearance"},
+                {"clerance", "clearance"},
+                {"clereance", "clearance"},
+                {"certifcate", "certificate"},
+                {"certficate", "certificate"},
+                {"bussiness", "business"},
+                {"buisness", "business"},
+                {"busines", "business"},
+                {"appointmnt", "appointment"},
+                {"appoinment", "appointment"},
+                {"procesing", "processing"},
+                {"proccessing", "processing"},
+                {"residense", "residency"},
+                {"residence cert", "residency certificate"},
+                {"jobseeker", "job seeker"},
+                {"job seeker cert", "job seeker certificate"},
+                {"brgy", "barangay"},
+                {"baranggay", "barangay"},
+                {"ofice", "office"},
+                {"offce", "office"},
+                {"offcie", "office"},
+                {"hurs", "hours"},
+                {"hrs", "hours"},
+                {"hr", "hours"},
         };
+
         for (String[] alias : phraseAliases) {
-            normalized = normalized.replaceAll("\\b" + java.util.regex.Pattern.quote(alias[0]) + "\\b",
-                    java.util.regex.Matcher.quoteReplacement(alias[1]));
+
+            normalized = normalized.replaceAll(
+                    "\\b" + java.util.regex.Pattern.quote(alias[0]) + "\\b",
+                    java.util.regex.Matcher.quoteReplacement(alias[1])
+            );
         }
 
         // A conservative one-edit fuzzy pass for high-value service and intent terms.
-        String[] knownTerms = {"office", "hours", "clearance", "requirements", "indigency",
-                "residency", "certificate", "processing", "appointment", "business",
-                "endorsement", "jobseeker", "barangay", "permit", "fee", "price",
-                "schedule", "opening", "closing", "documents", "needed", "tomorrow",
-                "complaint", "guardianship", "cohabitation", "single", "status", "moral"};
+        String[] knownTerms = {
+                "office", "hours", "clearance", "requirements", "indigency",
+                "residency", "certificate", "processing", "appointment",
+                "business", "endorsement", "jobseeker", "barangay", "permit",
+                "fee", "price", "schedule", "opening", "closing", "documents",
+                "needed", "tomorrow", "complaint", "guardianship",
+                "cohabitation", "single", "status", "moral"
+        };
+
         StringBuilder corrected = new StringBuilder();
+
         for (String token : normalized.split(" ")) {
+
             String best = token;
             int bestDistance = 2;
+
             if (token.length() >= 5) {
+
                 for (String candidate : knownTerms) {
-                    if (Math.abs(token.length() - candidate.length()) > 1) continue;
-                    int distance = editDistanceAtMostOne(token, candidate);
+
+                    if (Math.abs(token.length() - candidate.length()) > 1) {
+                        continue;
+                    }
+
+                    int distance = editDistanceAtMostOne(
+                            token,
+                            candidate
+                    );
+
                     if (distance == 1 && bestDistance > distance) {
                         best = candidate;
                         bestDistance = distance;
                     }
                 }
             }
-            if (!corrected.isEmpty()) corrected.append(' ');
+
+            if (!corrected.isEmpty()) {
+                corrected.append(' ');
+            }
+
             corrected.append(best);
         }
+
         return corrected.toString();
     }
 
-    private static int editDistanceAtMostOne(String a, String b) {
-        if (a.equals(b)) return 0;
-        if (Math.abs(a.length() - b.length()) > 1) return 2;
-        int i = 0, j = 0, edits = 0;
-        while (i < a.length() && j < b.length()) {
-            if (a.charAt(i) == b.charAt(j)) { i++; j++; continue; }
-            if (++edits > 1) return 2;
-            if (a.length() > b.length()) i++;
-            else if (b.length() > a.length()) j++;
-            else { i++; j++; }
+    private static int editDistanceAtMostOne(
+            String a,
+            String b
+    ) {
+
+        if (a.equals(b)) {
+            return 0;
         }
-        if (i < a.length() || j < b.length()) edits++;
+
+        if (Math.abs(a.length() - b.length()) > 1) {
+            return 2;
+        }
+
+        int i = 0;
+        int j = 0;
+        int edits = 0;
+
+        while (i < a.length() && j < b.length()) {
+
+            if (a.charAt(i) == b.charAt(j)) {
+                i++;
+                j++;
+                continue;
+            }
+
+            if (++edits > 1) {
+                return 2;
+            }
+
+            if (a.length() > b.length()) {
+                i++;
+            } else if (b.length() > a.length()) {
+                j++;
+            } else {
+                i++;
+                j++;
+            }
+        }
+
+        if (i < a.length() || j < b.length()) {
+            edits++;
+        }
+
         return edits <= 1 ? edits : 2;
     }
 
     private String serviceLabel(String key) {
+
         return switch (key) {
             case "barangay_clearance" -> "Barangay Clearance";
             case "certificate_of_indigency" -> "Certificate of Indigency";
@@ -610,5 +936,4 @@ public class ChatService {
             default -> key;
         };
     }
-
 }
